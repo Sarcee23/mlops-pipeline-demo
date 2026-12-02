@@ -29,6 +29,7 @@ data/ingested/
 /data/gold/
 /artifacts/model.joblib
 /artifacts/metrics.json
+/artifacts/holdout_predictions.csv.gz
 
 # Local copies of source data are duplicated under data/bronze.
 /train.csv

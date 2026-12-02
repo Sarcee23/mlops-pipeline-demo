@@ -34,6 +34,16 @@ python -m src.gold_layer
 
 Training uses unique-date chronological 80/20 split. It fails and does not save a model if candidate MAE is not lower than median baseline MAE.
 
+## Explain the model to a business audience
+
+Training saves row-level predictions for the chronological holdout period to a compressed report artifact. Launch the interactive scorecard after training:
+
+```powershell
+streamlit run src/dashboard.py
+```
+
+Open `http://localhost:8501`. The dashboard compares actuals to forecasts, shows average error and WAPE in sales units, compares against the median baseline, highlights the largest under/over-forecast examples, and provides store/family filters. Promotion, holiday, and payday comparisons are descriptive associations, not causal claims. The Kaggle `test.csv` has no actual sales, so the accuracy report uses only the later holdout dates from `train.csv`.
+
 ## Tests and artifacts
 
 ```powershell

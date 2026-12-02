@@ -9,6 +9,7 @@ GOLD_DIR = ROOT_DIR / "data" / "gold"
 ARTIFACT_DIR = ROOT_DIR / "artifacts"
 MODEL_PATH = ARTIFACT_DIR / "model.joblib"
 METRICS_PATH = ARTIFACT_DIR / "metrics.json"
+HOLDOUT_PREDICTIONS_PATH = ARTIFACT_DIR / "holdout_predictions.csv.gz"
 SILVER_TRAIN_PATH = SILVER_DIR / "train_features.csv"
 GOLD_PATH = GOLD_DIR / "forecast.csv"
 

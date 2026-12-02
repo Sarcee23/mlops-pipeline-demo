@@ -27,6 +27,7 @@ jobs:
           path: |
             artifacts/model.joblib
             artifacts/metrics.json
+            artifacts/holdout_predictions.csv.gz
             test-results.xml
 
   docker-build:

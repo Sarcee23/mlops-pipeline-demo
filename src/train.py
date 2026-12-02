@@ -21,6 +21,7 @@ from .config import (
     ARTIFACT_DIR,
     CATEGORICAL_FEATURES,
     FEATURE_NAMES,
+    HOLDOUT_PREDICTIONS_PATH,
     METRICS_PATH,
     MODEL_PATH,
     MODEL_VERSION,
@@ -30,6 +31,7 @@ from .config import (
     TARGET_NAME,
 )
 from .data_pipeline import build_silver
+from .evaluation import build_holdout_predictions, weighted_absolute_percentage_error
 
 
 def _git_commit() -> str:
@@ -90,7 +92,7 @@ def train() -> dict[str, object]:
         ("estimator", Ridge(alpha=1.0)),
     ])
     candidate.fit(X_train, y_train)
-    candidate_pred = candidate.predict(X_test)
+    candidate_pred = np.maximum(candidate.predict(X_test), 0.0)
 
     candidate_mae = mean_absolute_error(y_test, candidate_pred)
     candidate_rmse = float(np.sqrt(mean_squared_error(y_test, candidate_pred)))
@@ -103,13 +105,28 @@ def train() -> dict[str, object]:
 
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(candidate, MODEL_PATH)
+    holdout_predictions = build_holdout_predictions(
+        test_df,
+        candidate_pred,
+        baseline_pred,
+    )
+    holdout_predictions.to_csv(
+        HOLDOUT_PREDICTIONS_PATH,
+        index=False,
+        compression="gzip",
+    )
 
     residual_std = float(np.std(y_test.to_numpy() - candidate_pred))
+    baseline_wape = weighted_absolute_percentage_error(y_test, baseline_pred)
+    candidate_wape = weighted_absolute_percentage_error(y_test, candidate_pred)
     metrics: dict[str, object] = {
         "baseline_mae": float(baseline_mae),
         "candidate_mae": float(candidate_mae),
         "candidate_rmse": candidate_rmse,
         "candidate_r2": float(candidate_r2),
+        "baseline_wape": baseline_wape,
+        "candidate_wape": candidate_wape,
+        "candidate_mean_bias": float(np.mean(candidate_pred - y_test.to_numpy())),
         "holdout_residual_std": residual_std,
         "train_date_min": pd.Timestamp(train_df["date"].min()).isoformat(),
         "train_date_max": pd.Timestamp(train_df["date"].max()).isoformat(),
