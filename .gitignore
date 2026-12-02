@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Environment and credentials
+.env
+.env.*
+*.local
+
+# Azurite local emulator state
+AzuriteConfig
+__azurite_db*.json
+__blobstorage__/
+__queuestorage__/
+__tablestorage__/
+
+# Workspace planning metadata
+.azure/
+
+# Generated runtime data and logs
+data/ingested/
+*.log
+/test-results.xml
+/data/silver/
+/data/gold/
+/artifacts/model.joblib
+/artifacts/metrics.json
+
+# Local copies of source data are duplicated under data/bronze.
+/train.csv
+/test.csv
+/stores.csv
+/transactions.csv
+/oil.csv
+/holidays_events.csv
+/sample_submission.csv
+/demand_forecasting_data.csv
+
+# IDE and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
