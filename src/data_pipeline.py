@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .config import BRONZE_DIR, SILVER_TRAIN_PATH
@@ -12,6 +13,85 @@ from .config import BRONZE_DIR, SILVER_TRAIN_PATH
 TRAIN_COLUMNS = {"id", "date", "store_nbr", "family", "sales", "onpromotion"}
 TEST_COLUMNS = {"id", "date", "store_nbr", "family", "onpromotion"}
 STORE_COLUMNS = {"store_nbr", "city", "state", "type", "cluster"}
+
+
+def _add_calendar_features(frame: pd.DataFrame) -> pd.DataFrame:
+    frame["year"] = frame["date"].dt.year
+    frame["month"] = frame["date"].dt.month
+    frame["day"] = frame["date"].dt.day
+    frame["dayofweek"] = frame["date"].dt.dayofweek
+    frame["is_weekend"] = (frame["dayofweek"] >= 5).astype("int64")
+    frame["is_payday"] = (
+        (frame["day"] == 15)
+        | (frame["day"] == frame["date"].dt.days_in_month)
+    ).astype("int64")
+    days_in_year = np.where(frame["date"].dt.is_leap_year, 366, 365)
+    day_position = frame["date"].dt.dayofyear - 1
+    frame["dayofyear_sin"] = np.sin(2 * np.pi * day_position / days_in_year)
+    frame["dayofyear_cos"] = np.cos(2 * np.pi * day_position / days_in_year)
+    return frame
+
+
+def _restore_closed_christmas_dates(
+    frame: pd.DataFrame,
+    stores: pd.DataFrame,
+    holidays_path: Path,
+) -> pd.DataFrame:
+    calendar = pd.date_range(frame["date"].min(), frame["date"].max(), freq="D")
+    missing_dates = calendar.difference(pd.DatetimeIndex(frame["date"].unique()))
+    if missing_dates.empty:
+        return frame
+
+    holidays = _read_csv(holidays_path)
+    holidays["date"] = pd.to_datetime(holidays["date"], errors="raise")
+    national_holidays = set(
+        holidays.loc[
+            (holidays["locale"].str.lower() == "national")
+            & (~holidays["transferred"].astype(str).str.lower().isin({"true", "1", "yes"})),
+            "date",
+        ]
+    )
+    unexpected = [
+        missing
+        for missing in missing_dates
+        if missing not in national_holidays
+        or (missing.month, missing.day) != (12, 25)
+    ]
+    if unexpected:
+        dates = [value.date().isoformat() for value in unexpected]
+        raise ValueError(
+            "Training data has missing calendar dates not identified as closed "
+            f"Christmas days: {dates}"
+        )
+
+    series_keys = frame[["store_nbr", "family"]].drop_duplicates()
+    templates = series_keys.merge(
+        stores,
+        on="store_nbr",
+        how="left",
+        validate="many_to_one",
+    )
+    closures: list[pd.DataFrame] = []
+    for missing in missing_dates:
+        closed = templates.copy()
+        closed["id"] = pd.NA
+        closed["date"] = missing
+        closed["sales"] = 0.0
+        closed["onpromotion"] = 0
+        closures.append(closed)
+    return pd.concat([frame, *closures], ignore_index=True)
+
+
+def _validate_complete_daily_panel(frame: pd.DataFrame) -> None:
+    expected_rows = len(frame[["store_nbr", "family"]].drop_duplicates())
+    rows_by_date = frame.groupby("date", observed=True).size()
+    incomplete = rows_by_date[rows_by_date != expected_rows]
+    if not incomplete.empty:
+        dates = [value.date().isoformat() for value in incomplete.index]
+        raise ValueError(
+            "Training data has incomplete store-family rows on dates: "
+            f"{dates[:10]}"
+        )
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
@@ -92,24 +172,13 @@ def build_silver(bronze_dir: Path = BRONZE_DIR) -> pd.DataFrame:
     if frame[["city", "state", "type", "cluster"]].isna().any().any():
         raise ValueError("Store enrichment contains missing values")
 
-    oil = _read_csv(bronze_dir / "oil.csv")
-    if not {"date", "dcoilwtico"}.issubset(oil.columns):
-        raise ValueError("oil.csv must contain date and dcoilwtico")
-    oil["date"] = pd.to_datetime(oil["date"], errors="raise")
-    oil["dcoilwtico"] = pd.to_numeric(oil["dcoilwtico"], errors="coerce")
-    oil = oil.sort_values("date").drop_duplicates("date")
-    oil["dcoilwtico"] = oil["dcoilwtico"].ffill().bfill()
-    frame = frame.merge(oil, on="date", how="left", validate="many_to_one")
-    frame["dcoilwtico"] = frame["dcoilwtico"].ffill().bfill()
-    if frame["dcoilwtico"].isna().any():
-        raise ValueError("Oil feature could not be populated")
-
-    frame["year"] = frame["date"].dt.year
-    frame["month"] = frame["date"].dt.month
-    frame["day"] = frame["date"].dt.day
-    frame["dayofweek"] = frame["date"].dt.dayofweek
-    frame["is_weekend"] = (frame["dayofweek"] >= 5).astype("int64")
-    frame["is_payday"] = ((frame["day"] == 15) | (frame["day"] == frame["date"].dt.days_in_month)).astype("int64")
+    frame = _restore_closed_christmas_dates(
+        frame,
+        stores,
+        bronze_dir / "holidays_events.csv",
+    )
+    _validate_complete_daily_panel(frame)
+    frame = _add_calendar_features(frame)
     frame["is_holiday"] = _holiday_features(frame["date"], frame, bronze_dir / "holidays_events.csv")
 
     result = frame.sort_values(["date", "store_nbr", "family"]).reset_index(drop=True)
@@ -130,25 +199,8 @@ def build_test_silver(bronze_dir: Path = BRONZE_DIR) -> pd.DataFrame:
     if frame[["city", "state", "type", "cluster"]].isna().any().any():
         raise ValueError("Store enrichment contains missing values")
 
-    oil = _read_csv(bronze_dir / "oil.csv")
-    if not {"date", "dcoilwtico"}.issubset(oil.columns):
-        raise ValueError("oil.csv must contain date and dcoilwtico")
-    oil["date"] = pd.to_datetime(oil["date"], errors="raise")
-    oil["dcoilwtico"] = pd.to_numeric(oil["dcoilwtico"], errors="coerce")
-    oil = oil.sort_values("date").drop_duplicates("date")
-    oil["dcoilwtico"] = oil["dcoilwtico"].ffill().bfill()
-    frame = frame.merge(oil, on="date", how="left", validate="many_to_one")
     frame = frame.sort_values(["date", "store_nbr", "family"]).reset_index(drop=True)
-    frame["dcoilwtico"] = frame["dcoilwtico"].ffill().bfill()
-    if frame["dcoilwtico"].isna().any():
-        raise ValueError("Oil feature could not be populated")
-
-    frame["year"] = frame["date"].dt.year
-    frame["month"] = frame["date"].dt.month
-    frame["day"] = frame["date"].dt.day
-    frame["dayofweek"] = frame["date"].dt.dayofweek
-    frame["is_weekend"] = (frame["dayofweek"] >= 5).astype("int64")
-    frame["is_payday"] = ((frame["day"] == 15) | (frame["day"] == frame["date"].dt.days_in_month)).astype("int64")
+    frame = _add_calendar_features(frame)
     frame["is_holiday"] = _holiday_features(frame["date"], frame, bronze_dir / "holidays_events.csv")
     return frame
 
@@ -164,8 +216,17 @@ def source_checksum(bronze_dir: Path = BRONZE_DIR) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bronze-dir", type=Path, default=BRONZE_DIR)
+    parser.add_argument(
+        "--cosmos",
+        action="store_true",
+        help="Also persist the Bronze and Silver layers to Cosmos DB",
+    )
     args = parser.parse_args()
     result = build_silver(args.bronze_dir)
+    if args.cosmos:
+        from .cosmos_store import persist_input_layers
+
+        persist_input_layers(args.bronze_dir, result)
     print(f"Silver rows: {len(result):,}")
     print(f"Silver file: {SILVER_TRAIN_PATH}")
 

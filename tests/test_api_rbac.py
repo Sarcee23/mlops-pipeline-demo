@@ -17,8 +17,8 @@ VALID_REQUEST = {
     "state": "Pichincha",
     "type": "D",
     "cluster": 13,
-    "dcoilwtico": 47.0,
     "is_holiday": 0,
+    "sales_history": [100.0] * 28,
 }
 
 
@@ -78,7 +78,11 @@ def test_guest_and_store_scope_return_403(client: TestClient) -> None:
     ).status_code == 403
 
 
-@pytest.mark.parametrize("payload", [{}, {**VALID_REQUEST, "store_nbr": "not-an-int"}])
+@pytest.mark.parametrize("payload", [
+    {},
+    {**VALID_REQUEST, "store_nbr": "not-an-int"},
+    {**VALID_REQUEST, "sales_history": [100.0] * 27},
+])
 def test_invalid_payload_returns_422(client: TestClient, payload: dict) -> None:
     response = client.post(
         "/predict",

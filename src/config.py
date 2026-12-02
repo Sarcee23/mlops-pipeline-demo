@@ -15,9 +15,7 @@ GOLD_PATH = GOLD_DIR / "forecast.csv"
 
 TARGET_NAME = "sales"
 NUMERIC_FEATURES = [
-    "store_nbr",
     "onpromotion",
-    "cluster",
     "year",
     "month",
     "day",
@@ -25,11 +23,43 @@ NUMERIC_FEATURES = [
     "is_weekend",
     "is_payday",
     "is_holiday",
-    "dcoilwtico",
+    "dayofyear_sin",
+    "dayofyear_cos",
+    "lag_1",
+    "lag_7",
+    "lag_14",
+    "lag_21",
+    "lag_28",
+    "rolling_mean_7",
+    "rolling_mean_28",
+    "seasonal_baseline",
 ]
-CATEGORICAL_FEATURES = ["family", "city", "state", "type"]
+CATEGORICAL_FEATURES = ["store_nbr", "family", "city", "state", "type", "cluster"]
 FEATURE_NAMES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
-MODEL_VERSION = "v1.0.0"
+BASE_FEATURE_NAMES = [
+    "onpromotion",
+    "year",
+    "month",
+    "day",
+    "dayofweek",
+    "is_weekend",
+    "is_payday",
+    "is_holiday",
+    "dayofyear_sin",
+    "dayofyear_cos",
+    "store_nbr",
+    "family",
+    "city",
+    "state",
+    "type",
+    "cluster",
+]
+HISTORY_LENGTH = 28
+FORECAST_HORIZON_DAYS = 16
+ROLLING_VALIDATION_FOLDS = 5
+ROLLING_FOLD_SPACING_DAYS = 56
+TRAINING_WINDOW_DAYS = 730
+MODEL_VERSION = "v2.0.0"
 RANDOM_STATE = 42
 
 

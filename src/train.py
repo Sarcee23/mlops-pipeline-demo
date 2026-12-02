@@ -9,36 +9,45 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.dummy import DummyRegressor
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
 
 from .config import (
     ARTIFACT_DIR,
-    CATEGORICAL_FEATURES,
     FEATURE_NAMES,
+    FORECAST_HORIZON_DAYS,
     HOLDOUT_PREDICTIONS_PATH,
     METRICS_PATH,
     MODEL_PATH,
     MODEL_VERSION,
-    NUMERIC_FEATURES,
     RANDOM_STATE,
-    SILVER_TRAIN_PATH,
+    ROLLING_FOLD_SPACING_DAYS,
+    ROLLING_VALIDATION_FOLDS,
     TARGET_NAME,
+    TRAINING_WINDOW_DAYS,
 )
 from .data_pipeline import build_silver
-from .evaluation import build_holdout_predictions, weighted_absolute_percentage_error
+from .evaluation import (
+    add_demand_density_segment,
+    build_holdout_predictions,
+    summarize_forecast_groups,
+    weighted_absolute_percentage_error,
+)
+from .time_series import (
+    add_history_features,
+    clone_history,
+    fit_residual_model,
+    forecast_block,
+    initialize_history,
+)
 
 
 def _git_commit() -> str:
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent.parent,
-            stderr=subprocess.DEVNULL, text=True
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).resolve().parent.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return "unknown"
@@ -52,95 +61,217 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _validation_windows(dates: np.ndarray) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
+    windows: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    latest_date = pd.Timestamp(dates[-1])
+    earliest_date = pd.Timestamp(dates[0])
+    available_dates = pd.DatetimeIndex(dates)
+    for fold in range(ROLLING_VALIDATION_FOLDS):
+        validation_end = latest_date - pd.Timedelta(
+            days=fold * ROLLING_FOLD_SPACING_DAYS
+        )
+        validation_start = validation_end - pd.Timedelta(
+            days=FORECAST_HORIZON_DAYS - 1
+        )
+        if validation_start <= earliest_date:
+            break
+        expected_dates = pd.date_range(
+            validation_start,
+            validation_end,
+            freq="D",
+        )
+        if not expected_dates.isin(available_dates).all():
+            raise ValueError(
+                f"Validation window {validation_start.date()} to "
+                f"{validation_end.date()} has missing calendar dates"
+            )
+        windows.append((validation_start, validation_end))
+    return list(reversed(windows))
+
+
+def _score_predictions(predictions: pd.DataFrame) -> dict[str, float | None]:
+    actual = predictions["actual_sales"]
+    predicted = predictions["predicted_sales"].to_numpy()
+    baseline = predictions["baseline_prediction"].to_numpy()
+    return {
+        "candidate_mae": float(mean_absolute_error(actual, predicted)),
+        "baseline_mae": float(mean_absolute_error(actual, baseline)),
+        "candidate_wape": weighted_absolute_percentage_error(actual, predicted),
+        "baseline_wape": weighted_absolute_percentage_error(actual, baseline),
+        "candidate_rmse": float(np.sqrt(mean_squared_error(actual, predicted))),
+        "candidate_r2": float(r2_score(actual, predicted)),
+        "candidate_mean_bias": float(np.mean(predicted - actual.to_numpy())),
+    }
+
+
 def train() -> dict[str, object]:
-    df = build_silver()
-    df = df.sort_values("date").reset_index(drop=True)
-    unique_dates = np.sort(df["date"].drop_duplicates().to_numpy())
-    split_index = int(len(unique_dates) * 0.80)
-    train_dates = unique_dates[:split_index]
-    test_dates = unique_dates[split_index:]
-    train_df = df[df["date"].isin(train_dates)].copy()
-    test_df = df[df["date"].isin(test_dates)].copy()
+    frame = build_silver().sort_values(
+        ["date", "store_nbr", "family"]
+    ).reset_index(drop=True)
+    dates = np.sort(frame["date"].drop_duplicates().to_numpy())
+    windows = _validation_windows(dates)
+    if len(windows) < 3:
+        raise ValueError("Not enough dates to create three rolling validation windows")
 
-    assert train_df["date"].max() < test_df["date"].min()
+    model_frame = add_history_features(frame)
+    fold_predictions: list[pd.DataFrame] = []
+    fold_metrics: list[dict[str, object]] = []
 
-    X_train = train_df[FEATURE_NAMES]
-    y_train = train_df[TARGET_NAME]
-    X_test = test_df[FEATURE_NAMES]
-    y_test = test_df[TARGET_NAME]
-
-    baseline = DummyRegressor(strategy="median")
-    baseline.fit(X_train, y_train)
-    baseline_pred = baseline.predict(X_test)
-    baseline_mae = mean_absolute_error(y_test, baseline_pred)
-
-    preprocessor = ColumnTransformer(
-        [
-            ("numeric", SimpleImputer(strategy="median"), NUMERIC_FEATURES),
-            (
-                "categorical",
-                Pipeline([
-                    ("imputer", SimpleImputer(strategy="most_frequent")),
-                    ("onehot", OneHotEncoder(handle_unknown="ignore")),
-                ]),
-                CATEGORICAL_FEATURES,
-            ),
+    for fold_number, (validation_start, validation_end) in enumerate(windows, start=1):
+        training_rows = model_frame.loc[
+            (model_frame["date"] < validation_start)
+            & (model_frame["date"] >= validation_start - pd.Timedelta(
+                days=TRAINING_WINDOW_DAYS
+            ))
+            & model_frame["seasonal_baseline"].notna()
         ]
-    )
-    candidate = Pipeline([
-        ("preprocessor", preprocessor),
-        ("estimator", Ridge(alpha=1.0)),
-    ])
-    candidate.fit(X_train, y_train)
-    candidate_pred = np.maximum(candidate.predict(X_test), 0.0)
+        if training_rows.empty:
+            raise ValueError(f"No training rows precede {validation_start.date()}")
 
-    candidate_mae = mean_absolute_error(y_test, candidate_pred)
-    candidate_rmse = float(np.sqrt(mean_squared_error(y_test, candidate_pred)))
-    candidate_r2 = r2_score(y_test, candidate_pred)
-    if not candidate_mae < baseline_mae:
-        raise RuntimeError(
-            f"Model quality gate failed: candidate MAE {candidate_mae:.6f} "
-            f"must be below baseline MAE {baseline_mae:.6f}"
+        model = fit_residual_model(training_rows)
+        validation_rows = frame.loc[
+            frame["date"].between(validation_start, validation_end)
+        ].copy()
+        origin = validation_start - pd.Timedelta(days=1)
+        promotion_training_rows = frame.loc[
+            frame["date"].between(
+                validation_start - pd.Timedelta(days=TRAINING_WINDOW_DAYS),
+                origin,
+            )
+        ]
+        initial_history = initialize_history(frame, origin)
+
+        candidate_forecast = forecast_block(
+            model,
+            validation_rows,
+            clone_history(initial_history),
+        )
+        baseline_forecast = forecast_block(
+            None,
+            validation_rows,
+            clone_history(initial_history),
+        )
+        predictions = build_holdout_predictions(
+            validation_rows,
+            candidate_forecast["predicted_sales"].to_numpy(),
+            baseline_forecast["predicted_sales"].to_numpy(),
+        )
+        predictions = add_demand_density_segment(
+            predictions,
+            frame,
+            origin,
+            TRAINING_WINDOW_DAYS,
+        )
+        predictions["validation_fold"] = fold_number
+        fold_predictions.append(predictions)
+        fold_metrics.append({
+            "fold": fold_number,
+            "train_date_max": origin.date().isoformat(),
+            "validation_start": validation_start.date().isoformat(),
+            "validation_end": validation_end.date().isoformat(),
+            "training_promotion_row_share": float(
+                (promotion_training_rows["onpromotion"] > 0).mean()
+            ),
+            "validation_promotion_row_share": float(
+                (validation_rows["onpromotion"] > 0).mean()
+            ),
+            **_score_predictions(predictions),
+        })
+        print(
+            f"Fold {fold_number}/{len(windows)} "
+            f"({validation_start.date()} to {validation_end.date()}): "
+            f"model MAE={fold_metrics[-1]['candidate_mae']:.2f}, "
+            f"seasonal MAE={fold_metrics[-1]['baseline_mae']:.2f}"
         )
 
+    out_of_fold = pd.concat(fold_predictions, ignore_index=True)
+    aggregate = _score_predictions(out_of_fold)
+    family_metrics = summarize_forecast_groups(
+        out_of_fold,
+        ["family"],
+    ).to_dict(orient="records")
+    demand_density_metrics = summarize_forecast_groups(
+        out_of_fold,
+        ["demand_density_segment"],
+    ).to_dict(orient="records")
+    promotion_metrics = summarize_forecast_groups(
+        out_of_fold.assign(
+            promotion_status=np.where(
+                out_of_fold["onpromotion"] > 0,
+                "promotion",
+                "no_promotion",
+            )
+        ),
+        ["promotion_status"],
+    ).to_dict(orient="records")
+    if aggregate["candidate_mae"] is None or aggregate["baseline_mae"] is None:
+        raise RuntimeError("Rolling validation did not produce MAE scores")
+    if aggregate["candidate_mae"] >= aggregate["baseline_mae"]:
+        raise RuntimeError(
+            "Model quality gate failed: rolling-origin LightGBM MAE "
+            f"{aggregate['candidate_mae']:.6f} is not below seasonal baseline MAE "
+            f"{aggregate['baseline_mae']:.6f}; artifacts were not replaced"
+        )
+
+    final_cutoff = frame["date"].max() - pd.Timedelta(days=TRAINING_WINDOW_DAYS)
+    final_training_rows = model_frame.loc[
+        (model_frame["date"] >= final_cutoff)
+        & model_frame["seasonal_baseline"].notna()
+    ]
+    final_model = fit_residual_model(final_training_rows)
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(candidate, MODEL_PATH)
-    holdout_predictions = build_holdout_predictions(
-        test_df,
-        candidate_pred,
-        baseline_pred,
-    )
-    holdout_predictions.to_csv(
+    joblib.dump(final_model, MODEL_PATH)
+    out_of_fold.to_csv(
         HOLDOUT_PREDICTIONS_PATH,
         index=False,
         compression="gzip",
     )
 
-    residual_std = float(np.std(y_test.to_numpy() - candidate_pred))
-    baseline_wape = weighted_absolute_percentage_error(y_test, baseline_pred)
-    candidate_wape = weighted_absolute_percentage_error(y_test, candidate_pred)
+    out_of_fold["underforecast_error"] = (
+        out_of_fold["actual_sales"] - out_of_fold["predicted_sales"]
+    )
+    series_buffers = (
+        out_of_fold.groupby(["store_nbr", "family"], observed=True)["underforecast_error"]
+        .quantile(0.90)
+        .clip(lower=0)
+    )
+    inventory_buffer_by_series = {
+        f"{int(store_nbr)}|{family}": float(buffer)
+        for (store_nbr, family), buffer in series_buffers.items()
+    }
+    residuals = out_of_fold["actual_sales"] - out_of_fold["predicted_sales"]
+
     metrics: dict[str, object] = {
-        "baseline_mae": float(baseline_mae),
-        "candidate_mae": float(candidate_mae),
-        "candidate_rmse": candidate_rmse,
-        "candidate_r2": float(candidate_r2),
-        "baseline_wape": baseline_wape,
-        "candidate_wape": candidate_wape,
-        "candidate_mean_bias": float(np.mean(candidate_pred - y_test.to_numpy())),
-        "holdout_residual_std": residual_std,
-        "train_date_min": pd.Timestamp(train_df["date"].min()).isoformat(),
-        "train_date_max": pd.Timestamp(train_df["date"].max()).isoformat(),
-        "test_date_min": pd.Timestamp(test_df["date"].min()).isoformat(),
-        "test_date_max": pd.Timestamp(test_df["date"].max()).isoformat(),
+        **aggregate,
+        "holdout_residual_std": float(residuals.std(ddof=0)),
+        "underforecast_p90": float(residuals.quantile(0.90)),
+        "inventory_buffer_by_series": inventory_buffer_by_series,
+        "family_metrics": family_metrics,
+        "demand_density_metrics": demand_density_metrics,
+        "promotion_metrics": promotion_metrics,
+        "validation_folds": fold_metrics,
+        "validation_method": (
+            f"{len(windows)} rolling-origin folds, {FORECAST_HORIZON_DAYS} days "
+            f"per fold, trailing {TRAINING_WINDOW_DAYS}-day training window"
+        ),
+        "forecast_horizon_days": FORECAST_HORIZON_DAYS,
+        "training_window_days": TRAINING_WINDOW_DAYS,
+        "train_date_min": pd.Timestamp(frame["date"].min()).isoformat(),
+        "train_date_max": pd.Timestamp(frame["date"].max()).isoformat(),
+        "test_date_min": out_of_fold["date"].min().isoformat(),
+        "test_date_max": out_of_fold["date"].max().isoformat(),
         "feature_names": FEATURE_NAMES,
         "target_name": TARGET_NAME,
+        "baseline_name": "recursive same-weekday median of prior four weeks",
+        "model_name": "LightGBM L1 residual correction",
         "model_version": MODEL_VERSION,
         "git_commit": _git_commit(),
         "artifact_sha256": _sha256(MODEL_PATH),
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
     }
     METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-    print(json.dumps(metrics, indent=2))
+    print(json.dumps({key: value for key, value in metrics.items()
+                      if key not in {"validation_folds", "inventory_buffer_by_series"}}, indent=2))
     return metrics
 
 

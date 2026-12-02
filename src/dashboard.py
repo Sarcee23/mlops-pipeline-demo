@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from src.config import HOLDOUT_PREDICTIONS_PATH, METRICS_PATH
+from src.evaluation import summarize_forecast_groups
 
 
 @st.cache_data(show_spinner="Loading the time-based holdout results...")
@@ -39,6 +40,10 @@ def main() -> None:
 
     sidebar = st.sidebar
     sidebar.header("Explore the results")
+    fold_options = ["All validation windows"] + [
+        str(value) for value in sorted(predictions["validation_fold"].unique())
+    ]
+    selected_fold = sidebar.selectbox("Backtest window", fold_options)
     family_options = ["All families"] + sorted(predictions["family"].unique().tolist())
     selected_family = sidebar.selectbox("Product family", family_options)
     store_options = ["All stores"] + [
@@ -54,6 +59,8 @@ def main() -> None:
     )
 
     view = predictions
+    if selected_fold != "All validation windows":
+        view = view[view["validation_fold"] == int(selected_fold)]
     if selected_family != "All families":
         view = view[view["family"] == selected_family]
     if selected_store != "All stores":
@@ -63,8 +70,9 @@ def main() -> None:
         st.stop()
 
     actual = view["actual_sales"]
-    predicted = view["predicted_sales"]
     candidate_mae = float(view["absolute_error"].mean())
+    median_absolute_error = float(view["absolute_error"].median())
+    p90_absolute_error = float(view["absolute_error"].quantile(0.90))
     baseline_mae = float((actual - view["baseline_prediction"]).abs().mean())
     total_actual = float(actual.sum())
     wape = float(view["absolute_error"].sum() / total_actual) if total_actual > 0 else None
@@ -80,43 +88,188 @@ def main() -> None:
     start_date = pd.Timestamp(metrics["test_date_min"]).date()
     end_date = pd.Timestamp(metrics["test_date_max"]).date()
     st.caption(
-        f"Validation period: {start_date:%d %b %Y} to {end_date:%d %b %Y} "
+        f"{metrics['validation_method']} | Backtest dates span "
+        f"{start_date:%d %b %Y} to {end_date:%d %b %Y} "
         f"| Rows shown: {len(view):,} store-family-days"
     )
 
-    cards = st.columns(5)
+    cards = st.columns(6)
     cards[0].metric(
-        "Typical miss (MAE)",
+        "Average miss (MAE)",
         f"{candidate_mae:,.1f} units",
         delta=f"{abs(improvement):.1f}% {improvement_direction} than simple baseline",
     )
     cards[1].metric(
+        "Median absolute miss",
+        f"{median_absolute_error:,.1f} units",
+    )
+    cards[2].metric(
+        "90th-percentile miss",
+        f"{p90_absolute_error:,.1f} units",
+        help="90% of forecast errors are at or below this size.",
+    )
+    cards[3].metric(
         "Total miss vs. actual sales (WAPE)",
         f"{wape:.1%}" if wape is not None else "N/A",
     )
-    cards[2].metric(
+    cards[4].metric(
         "Average forecast bias",
         f"{bias:+,.1f} units",
         help="Positive means the model forecasts high on average; negative means it forecasts low.",
     )
-    cards[3].metric(
+    cards[5].metric(
         f"Within +/- {tolerance:,} units",
         f"{close_share:.1f}%",
     )
-    cards[4].metric(
-        "Explained variation (R2)",
-        f"{float(metrics['candidate_r2']):.3f}",
-        help="Overall holdout R2. Closer to 1 indicates better fit; this is not an accuracy percentage.",
+    st.caption(
+        f"Overall R²: {float(metrics['candidate_r2']):.3f}. "
+        "R² is not an accuracy percentage."
+    )
+
+    st.subheader("Error by product family")
+    st.caption(
+        "These values follow the current sidebar filters. WAPE can look extreme "
+        "for families with very little actual sales; compare it with actual volume and MAE."
+    )
+    family_summary = summarize_forecast_groups(view, ["family"])
+    family_summary["wape_percent"] = family_summary["wape"].astype(float) * 100
+    family_summary["zero_sales_share_percent"] = (
+        family_summary["zero_sales_share"] * 100
+    )
+    family_summary = family_summary.sort_values(
+        "wape_percent",
+        ascending=False,
+        na_position="last",
+    ).rename(columns={
+        "family": "Product family",
+        "row_count": "Store-family-days",
+        "actual_sales": "Actual sales units",
+        "mae": "MAE (units)",
+        "wape_percent": "WAPE (%)",
+        "mean_bias": "Mean bias (units)",
+        "median_absolute_error": "Median miss (units)",
+        "p90_absolute_error": "90th-percentile miss (units)",
+        "zero_sales_share_percent": "Zero-sales rows (%)",
+    })
+    family_columns = [
+        "Product family",
+        "Store-family-days",
+        "Actual sales units",
+        "WAPE (%)",
+        "MAE (units)",
+        "Median miss (units)",
+        "90th-percentile miss (units)",
+        "Mean bias (units)",
+        "Zero-sales rows (%)",
+    ]
+    st.dataframe(
+        family_summary[family_columns].round(1),
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    if "demand_density_segment" in view.columns:
+        st.subheader("Error by demand pattern")
+        st.caption(
+            "Each series is classified using its zero-sales share in the 730 days "
+            "before that fold's forecast origin; validation sales are not used to assign the segment."
+        )
+        density_summary = summarize_forecast_groups(
+            view,
+            ["demand_density_segment"],
+        )
+        density_summary["wape_percent"] = density_summary["wape"].astype(float) * 100
+        density_summary["zero_sales_share_percent"] = (
+            density_summary["zero_sales_share"] * 100
+        )
+        density_summary = density_summary.rename(columns={
+            "demand_density_segment": "Demand pattern",
+            "row_count": "Store-family-days",
+            "actual_sales": "Actual sales units",
+            "mae": "MAE (units)",
+            "wape_percent": "WAPE (%)",
+            "mean_bias": "Mean bias (units)",
+            "median_absolute_error": "Median miss (units)",
+            "p90_absolute_error": "90th-percentile miss (units)",
+            "zero_sales_share_percent": "Zero-sales rows (%)",
+        })
+        density_columns = [
+            "Demand pattern",
+            "Store-family-days",
+            "Actual sales units",
+            "WAPE (%)",
+            "MAE (units)",
+            "Median miss (units)",
+            "90th-percentile miss (units)",
+            "Mean bias (units)",
+            "Zero-sales rows (%)",
+        ]
+        st.dataframe(
+            density_summary[density_columns].round(1),
+            hide_index=True,
+            use_container_width=True,
+        )
+
+    st.subheader("Error by promotion status")
+    st.caption(
+        "Promotion status comes from the promotion count in each forecast row. "
+        "These error differences are descriptive, not proof that promotion caused a miss."
+    )
+    promotion_view = view.assign(
+        promotion_status=np.where(
+            view["onpromotion"] > 0,
+            "promotion",
+            "no_promotion",
+        )
+    )
+    promotion_summary = summarize_forecast_groups(
+        promotion_view,
+        ["promotion_status"],
+    )
+    promotion_summary["wape_percent"] = (
+        promotion_summary["wape"].astype(float) * 100
+    )
+    promotion_summary = promotion_summary.rename(columns={
+        "promotion_status": "Promotion status",
+        "row_count": "Store-family-days",
+        "actual_sales": "Actual sales units",
+        "wape_percent": "WAPE (%)",
+        "mae": "MAE (units)",
+        "mean_bias": "Mean bias (units)",
+        "median_absolute_error": "Median miss (units)",
+        "p90_absolute_error": "90th-percentile miss (units)",
+        "zero_sales_share": "Zero-sales share",
+    })
+    promotion_columns = [
+        "Promotion status",
+        "Store-family-days",
+        "Actual sales units",
+        "WAPE (%)",
+        "MAE (units)",
+        "Median miss (units)",
+        "90th-percentile miss (units)",
+        "Mean bias (units)",
+    ]
+    st.dataframe(
+        promotion_summary[promotion_columns].round(1),
+        hide_index=True,
+        use_container_width=True,
     )
 
     with st.expander("How to read these numbers"):
         st.markdown(
             "- **MAE:** average size of the miss for one store, product family, and day. "
-            "Lower is better.\n"
+            "Large outliers can make it much higher than the median miss.\n"
+            "- **Median and 90th-percentile miss:** the median is the midpoint error; "
+            "the 90th percentile shows a larger-error case.\n"
             "- **WAPE:** total absolute error divided by total actual sales. "
             "For example, 20% means total misses add up to about one-fifth of actual sales.\n"
+            "- WAPE is unstable for families with very little actual sales. Check actual "
+            "volume and MAE alongside it.\n"
             "- **Bias:** whether forecasts tend to run high or low. Near zero is preferable.\n"
-            "- **Baseline:** a simple median-only forecast; beating it is a useful check, "
+            "- **R²:** explained variation, not an accuracy percentage.\n"
+            "- **Baseline:** the median sales from the same weekday in the prior four weeks; "
+            "beating it is a useful check, "
             "not proof that the model is ready for every operational decision.\n"
             "- These are sales units, not dollars. No inventory, margin, or stockout costs "
             "are included."
@@ -130,6 +283,7 @@ def main() -> None:
             "actual_sales": "Actual sales",
             "predicted_sales": "Model forecast",
         })
+        .asfreq("D")
         .reset_index()
     )
     st.line_chart(

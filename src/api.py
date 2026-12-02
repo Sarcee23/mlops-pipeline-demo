@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import calendar
+import math
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -11,8 +13,9 @@ import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 
 from .auth import require_prediction_role, verify_jwt
-from .config import FEATURE_NAMES, METRICS_PATH, MODEL_PATH
+from .config import METRICS_PATH, MODEL_PATH
 from .schemas import PredictionRequest, PredictionResponse
+from .time_series import history_feature_values, prepare_model_matrix
 
 
 class AppState:
@@ -65,11 +68,6 @@ def predict(
 
     is_payday = request.is_payday
     if is_payday is None:
-        days_in_month = request.date.replace(
-            year=request.date.year,
-            month=request.date.month,
-        )
-        import calendar
         is_payday = int(
             request.date.day == 15
             or request.date.day == calendar.monthrange(request.date.year, request.date.month)[1]
@@ -89,20 +87,36 @@ def predict(
         "is_weekend": is_weekend,
         "is_payday": is_payday,
         "is_holiday": request.is_holiday,
-        "dcoilwtico": request.dcoilwtico,
+        "dayofyear_sin": math.sin(
+            2 * math.pi * (request.date.timetuple().tm_yday - 1)
+            / (366 if calendar.isleap(request.date.year) else 365)
+        ),
+        "dayofyear_cos": math.cos(
+            2 * math.pi * (request.date.timetuple().tm_yday - 1)
+            / (366 if calendar.isleap(request.date.year) else 365)
+        ),
         "family": request.family,
         "city": request.city,
         "state": request.state,
         "type": request.type,
+        "cluster": request.cluster,
     }
     if state.model is None or state.metrics is None:
         raise HTTPException(status_code=503, detail="Model is not loaded")
-    prediction = max(0.0, float(state.model.predict(pd.DataFrame([row])[FEATURE_NAMES])[0]))
-    residual_std = float(state.metrics["holdout_residual_std"])
-    uplift = 1.0 + 0.15 * is_payday + 0.10 * request.is_holiday
-    if request.onpromotion > 0:
-        uplift += 0.10
-    recommended_inventory = prediction + 1.65 * residual_std * uplift
+    history_features = history_feature_values(request.sales_history)
+    model_input = prepare_model_matrix(pd.DataFrame([{**row, **history_features}]))
+    residual_prediction = float(state.model.predict(model_input)[0])
+    prediction = max(
+        0.0,
+        history_features["seasonal_baseline"] + residual_prediction,
+    )
+    buffers = state.metrics.get("inventory_buffer_by_series", {})
+    buffer_key = f"{request.store_nbr}|{request.family}"
+    inventory_buffer = max(
+        0.0,
+        float(buffers.get(buffer_key, state.metrics.get("underforecast_p90", 0.0))),
+    )
+    recommended_inventory = prediction + inventory_buffer
     demand_risk = "HIGH" if request.onpromotion > 0 or is_payday or request.is_holiday else "NORMAL"
     return PredictionResponse(
         prediction=round(prediction, 4),

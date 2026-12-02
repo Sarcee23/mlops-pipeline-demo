@@ -1,0 +1,496 @@
+{
+  "candidate": "LightGBM Tweedie direct demand",
+  "objective": "tweedie",
+  "tweedie_variance_power": 1.5,
+  "forecast_horizon_days": 16,
+  "training_window_days": 730,
+  "validation_folds": [
+    {
+      "fold": 1,
+      "validation_start": "2016-12-19",
+      "validation_end": "2017-01-03",
+      "current_model": {
+        "mae": 221.64651602979725,
+        "wape": 0.4085825651425907,
+        "mean_bias": -59.4556372724075,
+        "p90_absolute_error": 453.33613087144624
+      },
+      "tweedie": {
+        "mae": 191.65237038771343,
+        "wape": 0.3532914413062226,
+        "mean_bias": -166.49040682434267,
+        "p90_absolute_error": 388.583461146075
+      }
+    },
+    {
+      "fold": 2,
+      "validation_start": "2017-02-13",
+      "validation_end": "2017-02-28",
+      "current_model": {
+        "mae": 81.05162340073453,
+        "wape": 0.18176429267223015,
+        "mean_bias": -2.3798106241457684,
+        "p90_absolute_error": 167.01200805279228
+      },
+      "tweedie": {
+        "mae": 78.6416636437723,
+        "wape": 0.1763597787067664,
+        "mean_bias": -3.166312010012216,
+        "p90_absolute_error": 164.46139992842615
+      }
+    },
+    {
+      "fold": 3,
+      "validation_start": "2017-04-10",
+      "validation_end": "2017-04-25",
+      "current_model": {
+        "mae": 69.20943669383566,
+        "wape": 0.15268433020773067,
+        "mean_bias": 12.85869934961368,
+        "p90_absolute_error": 141.51537230398915
+      },
+      "tweedie": {
+        "mae": 85.68233711583589,
+        "wape": 0.18902552712626836,
+        "mean_bias": 36.8819787279268,
+        "p90_absolute_error": 158.67233581288554
+      }
+    },
+    {
+      "fold": 4,
+      "validation_start": "2017-06-05",
+      "validation_end": "2017-06-20",
+      "current_model": {
+        "mae": 60.754867302494695,
+        "wape": 0.1269101171655547,
+        "mean_bias": -7.509195386550052,
+        "p90_absolute_error": 123.49995886709551
+      },
+      "tweedie": {
+        "mae": 61.08442450388881,
+        "wape": 0.12759852527010113,
+        "mean_bias": -5.0203314672784405,
+        "p90_absolute_error": 122.1590925143421
+      }
+    },
+    {
+      "fold": 5,
+      "validation_start": "2017-07-31",
+      "validation_end": "2017-08-15",
+      "current_model": {
+        "mae": 74.50968909798816,
+        "wape": 0.1595008319122622,
+        "mean_bias": 14.311597546443961,
+        "p90_absolute_error": 157.99245787976687
+      },
+      "tweedie": {
+        "mae": 72.93189473018442,
+        "wape": 0.15612329112128912,
+        "mean_bias": 29.7710861828214,
+        "p90_absolute_error": 160.12842427413815
+      }
+    }
+  ],
+  "current_model": {
+    "mae": 101.43442650497006,
+    "wape": 0.21242422132563035,
+    "mean_bias": -8.434869277409133,
+    "p90_absolute_error": 187.6541421813933
+  },
+  "tweedie": {
+    "mae": 97.99853807627898,
+    "wape": 0.20522877546789992,
+    "mean_bias": -21.60479707817703,
+    "p90_absolute_error": 187.3863277049491
+  },
+  "relative_wape_reduction": 0.033873000982785104,
+  "family_metrics": [
+    {
+      "family": "AUTOMOTIVE",
+      "row_count": 4320,
+      "actual_sales": 32550.0,
+      "mae": 3.178768553897723,
+      "wape": 0.4218826467845826,
+      "mean_bias": -0.4099312970377031,
+      "median_absolute_error": 2.3155306835947407,
+      "p90_absolute_error": 7.029988626832609,
+      "zero_sales_share": 0.05555555555555555
+    },
+    {
+      "family": "BABY CARE",
+      "row_count": 4320,
+      "actual_sales": 902.0,
+      "mae": 0.4212826322445556,
+      "wape": 2.0176729171801333,
+      "mean_bias": 0.17576116199715647,
+      "median_absolute_error": 0.311987317589388,
+      "p90_absolute_error": 0.7369965870212818,
+      "zero_sales_share": 0.8710648148148148
+    },
+    {
+      "family": "BEAUTY",
+      "row_count": 4320,
+      "actual_sales": 23156.0,
+      "mae": 2.391327345530774,
+      "wape": 0.44612774800021354,
+      "mean_bias": -0.05154613747128417,
+      "median_absolute_error": 1.5370260992617086,
+      "p90_absolute_error": 5.28778350263423,
+      "zero_sales_share": 0.16921296296296295
+    },
+    {
+      "family": "BEVERAGES",
+      "row_count": 4320,
+      "actual_sales": 14990751.0,
+      "mae": 716.4644825797274,
+      "wape": 0.206469079817577,
+      "mean_bias": -147.6166136850425,
+      "median_absolute_error": 368.02186698963965,
+      "p90_absolute_error": 1662.4907175157084,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "BOOKS",
+      "row_count": 4320,
+      "actual_sales": 963.0,
+      "mae": 0.28967614422221644,
+      "wape": 1.2994817684734945,
+      "mean_bias": 0.09392595665726447,
+      "median_absolute_error": 0.12582234647099988,
+      "p90_absolute_error": 0.7406364000413567,
+      "zero_sales_share": 0.8861111111111111
+    },
+    {
+      "family": "BREAD/BAKERY",
+      "row_count": 4320,
+      "actual_sales": 2266413.54815,
+      "mae": 87.04516183044568,
+      "wape": 0.16591636571113447,
+      "mean_bias": -13.633823636022155,
+      "median_absolute_error": 44.90421269955746,
+      "p90_absolute_error": 195.8683990222168,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "CELEBRATION",
+      "row_count": 4320,
+      "actual_sales": 59715.0,
+      "mae": 5.848056527973687,
+      "wape": 0.4230696508556699,
+      "mean_bias": -0.426370208540221,
+      "median_absolute_error": 3.685564776964105,
+      "p90_absolute_error": 11.956452946663893,
+      "zero_sales_share": 0.053703703703703705
+    },
+    {
+      "family": "CLEANING",
+      "row_count": 4320,
+      "actual_sales": 5251590.0,
+      "mae": 282.10022376968504,
+      "wape": 0.23205790373678056,
+      "mean_bias": -47.04509379781747,
+      "median_absolute_error": 157.65384824706155,
+      "p90_absolute_error": 650.8592155050394,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "DAIRY",
+      "row_count": 4320,
+      "actual_sales": 3904394.0,
+      "mae": 156.62491918561318,
+      "wape": 0.1732969702550124,
+      "mean_bias": -31.388853094778487,
+      "median_absolute_error": 71.66829094017169,
+      "p90_absolute_error": 371.16664714297923,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "DELI",
+      "row_count": 4320,
+      "actual_sales": 1335292.493142,
+      "mae": 57.76671084048906,
+      "wape": 0.18688953327649271,
+      "mean_bias": -8.214290803429694,
+      "median_absolute_error": 32.12092859469803,
+      "p90_absolute_error": 126.69896508173781,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "EGGS",
+      "row_count": 4320,
+      "actual_sales": 857428.0,
+      "mae": 47.12239268798401,
+      "wape": 0.23741787813331372,
+      "mean_bias": -13.194083533540253,
+      "median_absolute_error": 25.19437550740426,
+      "p90_absolute_error": 108.49908977746608,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "FROZEN FOODS",
+      "row_count": 4320,
+      "actual_sales": 1180141.9224859998,
+      "mae": 95.26293281494719,
+      "wape": 0.34871727028700145,
+      "mean_bias": -59.34118805511849,
+      "median_absolute_error": 19.599199871544684,
+      "p90_absolute_error": 212.99862394498277,
+      "zero_sales_share": 0.03425925925925926
+    },
+    {
+      "family": "GROCERY I",
+      "row_count": 4320,
+      "actual_sales": 20403473.381,
+      "mae": 916.1272861871588,
+      "wape": 0.19397039917791464,
+      "mean_bias": -161.75108274168537,
+      "median_absolute_error": 477.93930740429755,
+      "p90_absolute_error": 2072.1675018591845,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "GROCERY II",
+      "row_count": 4320,
+      "actual_sales": 124609.0,
+      "mae": 11.893208894502859,
+      "wape": 0.41231903333027586,
+      "mean_bias": -2.461145656030253,
+      "median_absolute_error": 5.629081810962826,
+      "p90_absolute_error": 27.528441730933167,
+      "zero_sales_share": 0.06851851851851852
+    },
+    {
+      "family": "HARDWARE",
+      "row_count": 4320,
+      "actual_sales": 5991.0,
+      "mae": 1.088491431156813,
+      "wape": 0.7848911671836809,
+      "mean_bias": 0.030890197349309482,
+      "median_absolute_error": 0.7600797797478501,
+      "p90_absolute_error": 2.340371428946535,
+      "zero_sales_share": 0.3988425925925926
+    },
+    {
+      "family": "HOME AND KITCHEN I",
+      "row_count": 4320,
+      "actual_sales": 162437.0,
+      "mae": 17.084723981237822,
+      "wape": 0.45436697057288294,
+      "mean_bias": -3.6755616327876077,
+      "median_absolute_error": 9.149273758028041,
+      "p90_absolute_error": 31.94014931798707,
+      "zero_sales_share": 0.0349537037037037
+    },
+    {
+      "family": "HOME AND KITCHEN II",
+      "row_count": 4320,
+      "actual_sales": 125029.0,
+      "mae": 11.01066913021216,
+      "wape": 0.3804404629527272,
+      "mean_bias": 1.248484283529732,
+      "median_absolute_error": 6.559606535225765,
+      "p90_absolute_error": 22.84780688976373,
+      "zero_sales_share": 0.03564814814814815
+    },
+    {
+      "family": "HOME APPLIANCES",
+      "row_count": 4320,
+      "actual_sales": 2229.0,
+      "mae": 0.5871158732395052,
+      "wape": 1.1378827152959454,
+      "mean_bias": 0.03713215331694802,
+      "median_absolute_error": 0.40144456060215206,
+      "p90_absolute_error": 1.2328897817075355,
+      "zero_sales_share": 0.6914351851851852
+    },
+    {
+      "family": "HOME CARE",
+      "row_count": 4320,
+      "actual_sales": 1252256.0,
+      "mae": 68.29703073549315,
+      "wape": 0.23560931053820497,
+      "mean_bias": -8.360165789444508,
+      "median_absolute_error": 36.397219079912304,
+      "p90_absolute_error": 157.41275873562452,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "LADIESWEAR",
+      "row_count": 4320,
+      "actual_sales": 47632.0,
+      "mae": 4.606474492166564,
+      "wape": 0.4177857282112772,
+      "mean_bias": -0.06471926904846326,
+      "median_absolute_error": 2.1877043802210743,
+      "p90_absolute_error": 11.564724367373573,
+      "zero_sales_share": 0.3416666666666667
+    },
+    {
+      "family": "LAWN AND GARDEN",
+      "row_count": 4320,
+      "actual_sales": 72349.0,
+      "mae": 7.1229665152476125,
+      "wape": 0.42531638786810716,
+      "mean_bias": -1.9015887940538951,
+      "median_absolute_error": 2.431076588761788,
+      "p90_absolute_error": 15.156265935561338,
+      "zero_sales_share": 0.3363425925925926
+    },
+    {
+      "family": "LINGERIE",
+      "row_count": 4320,
+      "actual_sales": 30616.0,
+      "mae": 3.6303263264754935,
+      "wape": 0.5122488153375402,
+      "mean_bias": -0.6280783474719271,
+      "median_absolute_error": 2.4482068520106495,
+      "p90_absolute_error": 7.660414854730676,
+      "zero_sales_share": 0.12384259259259259
+    },
+    {
+      "family": "LIQUOR,WINE,BEER",
+      "row_count": 4320,
+      "actual_sales": 514548.0,
+      "mae": 51.05153763629229,
+      "wape": 0.4286143228402067,
+      "mean_bias": -17.25340264882392,
+      "median_absolute_error": 21.347278681760727,
+      "p90_absolute_error": 112.98602416401987,
+      "zero_sales_share": 0.05949074074074074
+    },
+    {
+      "family": "MAGAZINES",
+      "row_count": 4320,
+      "actual_sales": 31297.0,
+      "mae": 2.8421628924917473,
+      "wape": 0.39231056317104984,
+      "mean_bias": -1.107068355841993,
+      "median_absolute_error": 1.581893113751226,
+      "p90_absolute_error": 6.9831168105506025,
+      "zero_sales_share": 0.14375
+    },
+    {
+      "family": "MEATS",
+      "row_count": 4320,
+      "actual_sales": 1518394.188434,
+      "mae": 71.51191265897445,
+      "wape": 0.2034593289673922,
+      "mean_bias": -3.1527240853483547,
+      "median_absolute_error": 35.87938153316588,
+      "p90_absolute_error": 169.5761961668323,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "PERSONAL CARE",
+      "row_count": 4320,
+      "actual_sales": 1394418.0,
+      "mae": 74.00690389049934,
+      "wape": 0.2292783260162714,
+      "mean_bias": -19.728859831244538,
+      "median_absolute_error": 38.52963152717568,
+      "p90_absolute_error": 162.20043057003898,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "PET SUPPLIES",
+      "row_count": 4320,
+      "actual_sales": 36209.0,
+      "mae": 2.931517083338854,
+      "wape": 0.34975154795834873,
+      "mean_bias": -0.4397577756490771,
+      "median_absolute_error": 1.6954110776347628,
+      "p90_absolute_error": 6.712230681598256,
+      "zero_sales_share": 0.14375
+    },
+    {
+      "family": "PLAYERS AND ELECTRONICS",
+      "row_count": 4320,
+      "actual_sales": 54153.0,
+      "mae": 4.964820898622929,
+      "wape": 0.3960634919958461,
+      "mean_bias": -1.355045186655818,
+      "median_absolute_error": 2.8237546323500076,
+      "p90_absolute_error": 10.289264117884082,
+      "zero_sales_share": 0.05925925925925926
+    },
+    {
+      "family": "POULTRY",
+      "row_count": 4320,
+      "actual_sales": 1634856.7878570003,
+      "mae": 76.22590654626774,
+      "wape": 0.2014218729895746,
+      "mean_bias": -19.852863140287276,
+      "median_absolute_error": 32.40506511300295,
+      "p90_absolute_error": 164.4391182732272,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "PREPARED FOODS",
+      "row_count": 4320,
+      "actual_sales": 421096.55734,
+      "mae": 21.569400116386312,
+      "wape": 0.22127896055809837,
+      "mean_bias": -2.528980725308511,
+      "median_absolute_error": 13.022560148212072,
+      "p90_absolute_error": 46.569232790409636,
+      "zero_sales_share": 0.03449074074074074
+    },
+    {
+      "family": "PRODUCE",
+      "row_count": 4320,
+      "actual_sales": 10184138.830666002,
+      "mae": 416.17029582086803,
+      "wape": 0.17653487524468256,
+      "mean_bias": -142.56649235413568,
+      "median_absolute_error": 155.8848178127315,
+      "p90_absolute_error": 995.0928547592241,
+      "zero_sales_share": 0.034027777777777775
+    },
+    {
+      "family": "SCHOOL AND OFFICE SUPPLIES",
+      "row_count": 4320,
+      "actual_sales": 69982.0,
+      "mae": 10.952104042020679,
+      "wape": 0.6760751259113676,
+      "mean_bias": -6.750681421785415,
+      "median_absolute_error": 0.6413796979255688,
+      "p90_absolute_error": 8.821335546597306,
+      "zero_sales_share": 0.538425925925926
+    },
+    {
+      "family": "SEAFOOD",
+      "row_count": 4320,
+      "actual_sales": 84637.1069971,
+      "mae": 5.760966451792556,
+      "wape": 0.2940480358407877,
+      "mean_bias": 0.35551467170850665,
+      "median_absolute_error": 3.028140967102366,
+      "p90_absolute_error": 13.348026652484196,
+      "zero_sales_share": 0.1150462962962963
+    }
+  ],
+  "demand_density_metrics": [
+    {
+      "demand_density_segment": "regular",
+      "row_count": 117888,
+      "actual_sales": 67206434.6968218,
+      "mae": 116.35108806932286,
+      "wape": 0.2040935087866666,
+      "mean_bias": -25.010585116796488,
+      "median_absolute_error": 11.78966637609059,
+      "p90_absolute_error": 237.61975756369088,
+      "zero_sales_share": 0.05036135993485342
+    },
+    {
+      "demand_density_segment": "intermittent",
+      "row_count": 24672,
+      "actual_sales": 867214.1192503,
+      "mae": 10.3061980316957,
+      "wape": 0.29320846166321035,
+      "mean_bias": -5.331226216602322,
+      "median_absolute_error": 0.31709675318235286,
+      "p90_absolute_error": 1.7350412825035773,
+      "zero_sales_share": 0.7405560959792478
+    }
+  ]
+}
